@@ -110,6 +110,52 @@
     });
   }
 
+  const STORAGE_KEY = 'quiz-progress';
+
+  function saveProgress() {
+    if (state.submitting || state.submitted || !state.questions.length) return;
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        questions: state.questions,
+        answers: state.answers,
+        currentIndex: state.currentIndex,
+      }));
+    } catch {
+      // 隐私模式或存储已满时忽略，不影响答题本身。
+    }
+  }
+
+  function readProgress() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    } catch {
+      saved = null;
+    }
+
+    if (!saved || !isValidQuiz({ questions: saved.questions })) return false;
+    if (!Number.isInteger(saved.currentIndex) || saved.currentIndex < 0 || saved.currentIndex >= QUIZ_SIZE) {
+      return false;
+    }
+
+    state.questions = saved.questions;
+    state.answers = saved.questions.map((question, index) => {
+      const answer = Array.isArray(saved.answers) ? saved.answers[index] : null;
+      return typeof answer === 'string' && question.options.includes(answer) ? answer : null;
+    });
+    state.currentIndex = saved.currentIndex;
+    return true;
+  }
+
+  function clearProgress() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // 存储不可用时没有可清理的存档。
+    }
+  }
+
   function resetScoreRing() {
     els.scoreProgress.style.transition = 'none';
     els.scoreProgress.style.strokeDasharray = String(RING_CIRCUMFERENCE);
@@ -131,6 +177,7 @@
     els.reviewList.replaceChildren();
     els.questionTags.replaceChildren();
     resetScoreRing();
+    clearProgress();
   }
 
   async function loadQuiz() {
@@ -303,6 +350,7 @@
 
     state.currentIndex = index;
     renderQuestion({ focus });
+    saveProgress();
   }
 
   function setOptionsDisabled(disabled) {
@@ -376,6 +424,7 @@
       state.score = calculatedScore;
       state.submitted = true;
       state.submitting = false;
+      clearProgress();
 
       showView('result');
       renderResult();
@@ -596,6 +645,7 @@
 
     updateProgress();
     updateNavigation();
+    saveProgress();
   });
 
   els.prevButton.addEventListener('click', () => {
@@ -613,5 +663,10 @@
   els.restartButton.addEventListener('click', loadQuiz);
   els.reloadQuiz.addEventListener('click', loadQuiz);
 
-  loadQuiz();
+  if (readProgress()) {
+    showView('quiz');
+    renderQuestion({ focus: false });
+  } else {
+    loadQuiz();
+  }
 })();
